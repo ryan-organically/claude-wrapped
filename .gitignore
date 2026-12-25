@@ -1,0 +1,4 @@
+out/
+claude-wrapped-out/
+node_modules/
+.DS_Store

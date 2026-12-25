@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data: blob:">
+<title>Claude Wrapped</title>
+<style>
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400 900; src: url(data:font/woff2;base64,/*FONT*/) format("woff2"); }
+:root { --ink: #1a1a1a; --paper: #e2e2e2; --mark: #7ec700; --mute: #5c5c5c; --gutter: clamp(20px, 5vw, 88px); --font-body: "Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--font-body); touch-action: none; }
+canvas.stage { position: fixed; inset: 0; width: 100%; height: 100%; }
+.progress { position: fixed; z-index: 3; top: 0; left: var(--gutter); right: var(--gutter); display: flex; gap: 6px; }
+.progress-step { flex: 1; height: 32px; padding: 14px 0; border: 0; background: none; cursor: pointer; }
+.progress-step::before { content: ""; display: block; height: 4px; background: #bdbdbd; }
+.progress-step--seen::before { background: var(--ink); }
+.progress-step:focus-visible, .btn:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+.slide { position: fixed; z-index: 2; top: clamp(44px, 8vh, 84px); left: var(--gutter); right: var(--gutter); opacity: 0; visibility: hidden; transition: opacity .25s; pointer-events: none; }
+.slide--on { opacity: 1; visibility: visible; transition: opacity .5s .2s; }
+h1, h2 { max-width: 17em; font-size: clamp(2.3rem, min(5.6vw, 9.5vh), 5.6rem); font-weight: 800; line-height: 1.02; letter-spacing: -.035em; text-wrap: balance; }
+mark { padding: 0 .1em; margin: 0 -.04em; color: inherit; background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 60% / 0 88%; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.slide--on mark { background-size: 100% 88%; transition: background-size .6s .55s cubic-bezier(.6, 0, .2, 1); }
+.slide p { max-width: 38em; margin-top: 1em; font-size: clamp(1rem, 1.35vw, 1.3rem); line-height: 1.45; color: var(--mute); text-wrap: pretty; }
+.maker { position: fixed; z-index: 2; right: var(--gutter); bottom: 0; width: 44px; }
+.quote { margin-top: .7em; font-size: clamp(1.7rem, min(4.2vw, 6.5vh), 4rem); font-weight: 800; line-height: 1.12; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.quote-line { display: block; max-width: 22em; opacity: 0; }
+.quote-time { display: inline-block; min-width: 5.5em; margin-right: .6em; font-size: 1rem; font-weight: 400; letter-spacing: 0; color: var(--mute); vertical-align: middle; }
+.slide--funny h2 { font-size: clamp(1.4rem, 2.6vw, 2.4rem); font-weight: 400; letter-spacing: -.02em; }
+.slide--on .quote-line { opacity: 1; transition: opacity .2s calc(.7s + var(--i) * .9s); }
+.quote-punch { display: inline-block; margin-top: .5em; opacity: 0; }
+.slide--on .quote-punch { opacity: 1; transition: opacity .15s calc(1.5s + var(--i) * .9s); }
+.card { position: fixed; z-index: 2; opacity: 0; visibility: hidden; border: 1px solid var(--ink); }
+.actions { display: flex; gap: 12px; margin-top: 1.4em; pointer-events: auto; }
+.btn { padding: .7em 1.1em; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink); font: 700 1rem var(--font-body); cursor: pointer; }
+.btn--main { background: var(--ink); color: var(--paper); }
+@media (prefers-reduced-motion: reduce) { *, .slide--on, .slide--on mark, .slide--on .quote-line, .slide--on .quote-punch { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas class="stage" role="img"></canvas>
+<nav class="progress" aria-label="Slides"></nav>
+<main></main>
+<canvas class="card" width="1080" height="1350" role="img" aria-label="Your summary card"></canvas>
+<img class="maker" alt="Organically" src="data:image/png;base64,/*MARK*/">
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+/*ENGINE*/
+</script>
+<script>
+const { stats: S, bars } = JSON.parse(document.getElementById('data').textContent);
+const D = decode(bars), C = S.claude, esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`), hi = s => `<mark>${esc(s)}</mark>`;
+const many = (n, one) => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
+const gatsby = S.words / 47094;
+const spot = document.querySelector('.stage'), g = spot.getContext('2d'), main = document.querySelector('main'), nav = document.querySelector('.progress'), card = document.querySelector('.card');
+
+const FUNNY = S.funny.map(f => ({ funny: f, h: esc(f.setup), lay: R => LAYOUT.moment(D, S, R, f.marks) }));
+const SLIDES = [
+  { h: `You typed all of this to Claude ${hi(S.said)}.`, p: 'Every line is one prompt. Longer prompts get longer lines, up to 40 words. Only the few prompts you see quoted are in this page.', lay: R => LAYOUT.glyph(D, S, R, [S.label]) },
+  { h: `${hi(num(S.prompts))} prompts on ${many(S.activeDays, 'day')}.`, p: `The busiest was ${dayName(S.busyDay)}, with ${num(S.busyCount)}.`, lay: R => LAYOUT.days(D, S, R) },
+  { h: `${num(S.words)} words. That is ${hi(gatsby >= 1 ? `The Great Gatsby ${gatsby < 10 ? gatsby.toFixed(1) : Math.round(gatsby)} times` : `${Math.max(1, Math.round(gatsby * 100))}% of The Great Gatsby`)}.`, p: `Half your prompts were ${many(S.median, 'word')} or shorter. The longest one is marked. Pasted text is not counted.`, lay: R => LAYOUT.page(D, S, R) },
+  { h: `You talk to Claude most at ${hi(S.peakName)}.`, p: `${num(S.hours[S.peak])} prompts went out in that hour of the day. ${num(S.hours[0] + S.hours[1] + S.hours[2] + S.hours[3] + S.hours[4])} went out between midnight and 5am.`, lay: R => LAYOUT.hours(D, S, R) },
+  S.phrases.length > 2 && { h: `Your most played: ${hi(S.phrases[0][0])}.`, p: 'Counted only when it was the whole prompt.', lay: R => LAYOUT.phrases(D, S, R) },
+  S.projects.length > 1 && { h: S.named ? `You kept going back to ${hi(S.projects[0][0])}.` : `One project took ${hi(`${Math.round(S.projects[0][1] / S.prompts * 100)}%`)} of your prompts.`, p: `Out of ${many(S.projectCount, 'project')}.`, lay: R => LAYOUT.projects(D, S, R) },
+  S.kind + S.swear > 4 && { h: !S.swear ? `You were polite ${hi(many(S.kind, 'time'))}. You never swore.` : !S.kind ? `You swore ${hi(many(S.swear, 'time'))}. We are still looking for a please.` : `You were polite ${hi(many(S.kind, 'time'))}. You swore ${many(S.swear, 'time')}.`, p: 'Every line is a prompt with one of those words in it.', lay: R => LAYOUT.manners(D, S, R) },
+  S.off.weekends.total > 1 && { h: S.off.days.length ? `You took ${hi(many(S.off.days.length, 'day'))} off.` : `You took ${hi('no days')} off.`, p: `${S.off.longest.length > 1 ? `The longest break was ${S.off.longest.length} days, starting ${dayName(S.off.longest.start)}. ` : ''}You typed on ${S.off.weekends.worked} of ${S.off.weekends.total} weekend days.`, lay: R => LAYOUT.off(D, S, R) },
+  C && C.perWord > 1 && { h: `For every word you typed, Claude wrote ${hi(`${num(C.perWord)} tokens`)}.`, p: `${num(C.tokens)} tokens since ${dayName(C.sinceDay)}, the oldest transcript in this period still on your machine. It made ${num(C.toolCalls)} tool calls, wrote to ${many(C.files, 'file')} and sent out ${many(C.helpers, 'subagent')}. ${esc(C.models[0][0])} did the most writing.`, lay: R => LAYOUT.ratio(D, S, R) },
+  { h: 'Your typing style, in three words.', p: '', lay: R => LAYOUT.type(D, S, R) },
+  { h: `That was ${hi(S.label === 'All' ? 'everything' : S.label)}.`, p: 'No project names on the card. Read the five phrases before you post it.', end: true, lay: () => LAYOUT.none(D) },
+].filter(Boolean);
+// Spread the funny ones through the middle, never first or last.
+FUNNY.forEach((f, i) => SLIDES.splice(Math.min(SLIDES.length - 1, 3 + Math.round(i * (SLIDES.length - 4 + 1) / Math.max(1, FUNNY.length))), 0, f));
+
+SLIDES.forEach((s, i) => {
+  const el = document.createElement('section'), tag = i ? 'h2' : 'h1';
+  el.className = s.funny ? 'slide slide--funny' : 'slide';
+  if (s.funny) { const f = s.funny; el.innerHTML = `<h2>${s.h}</h2><div class="quote">${f.lines.map((l, k) => `<span class="quote-line" style="--i:${k}">${f.times ? `<span class="quote-time">${esc(f.times[k])}</span>` : ''}${esc(l)}</span>`).join('')}${f.punch ? `<span class="quote-punch" style="--i:${f.lines.length - 1}">${hi(f.punch)}</span>` : ''}</div>`; }
+  else el.innerHTML = `<${tag}>${s.h}</${tag}><p>${s.p}</p>${s.end ? '<div class="actions"><button class="btn btn--main" data-do="save">Save card</button><button class="btn" data-do="again">Start again</button></div>' : ''}`;
+  main.append(el); s.el = el;
+  const b = document.createElement('button');
+  b.className = 'progress-step'; b.setAttribute('aria-label', `Slide ${i + 1}`); b.onclick = () => go(i); nav.append(b); s.step = b;
+});
+
+let at = -1, from = LAYOUT.none(D), to = from, started = 0, frame = 0;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+
+function region(s) {
+  const W = innerWidth, H = innerHeight, gut = s.el.getBoundingClientRect().left, top = s.el.getBoundingClientRect().bottom + H * 0.045;
+  return { x: gut, y: top, w: W - gut * 2, h: Math.max(80, H - top - Math.max(56, H * 0.07)) };
+}
+function size() {
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  spot.width = Math.round(innerWidth * dpr); spot.height = Math.round(innerHeight * dpr);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function paint(now) {
+  const t = still.matches ? 1 : Math.min(1, (now - started) / 1500);
+  g.clearRect(0, 0, innerWidth, innerHeight);
+  draw(g, from, to, t);
+  frame = t < 1 ? requestAnimationFrame(paint) : 0;
+}
+function go(i, jump) {
+  i = clamp(i, 0, SLIDES.length - 1);
+  if (i === at && !jump) return;
+  const s = SLIDES[i];
+  from = to; to = s.lay(region(s)); if (jump) from = to;
+  at = i; started = jump ? -1e9 : performance.now();
+  SLIDES.forEach((o, k) => { o.el.classList.toggle('slide--on', k === i); o.step.classList.toggle('progress-step--seen', k <= i); });
+  spot.setAttribute('aria-label', s.el.textContent);
+  history.replaceState(null, '', `#${i + 1}`);
+  if (s.end) {
+    const R = region(s), wide = innerWidth > innerHeight, h = wide ? innerHeight * 0.8 : Math.min(R.h, R.w * 1.25), w = h * 0.8;
+    Object.assign(card.style, { width: `${w}px`, height: `${h}px`, left: `${wide ? innerWidth - R.x - w : R.x}px`, top: `${wide ? innerHeight * 0.1 : R.y}px` });
+  }
+  Object.assign(card.style, { opacity: s.end ? 1 : 0, visibility: s.end ? 'visible' : 'hidden', transition: s.end && !jump ? 'opacity .6s .7s' : 'none' });
+  cancelAnimationFrame(frame); frame = requestAnimationFrame(paint);
+}
+
+addEventListener('keydown', e => {
+  if (e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter')) return;
+  if (['ArrowRight', 'ArrowDown', ' ', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); go(at + 1); }
+  if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); go(at - 1); }
+});
+let down = null, wheeled = 0;
+addEventListener('pointerdown', e => { down = e.target.closest('button') ? null : [e.clientX, e.clientY]; });
+addEventListener('pointerup', e => {
+  if (!down) return;
+  const dx = e.clientX - down[0], dy = e.clientY - down[1], d = Math.abs(dx) > Math.abs(dy) ? dx : dy; down = null;
+  if (Math.abs(d) > 40) go(at + (d < 0 ? 1 : -1)); else go(at + (e.clientX < innerWidth * 0.3 ? -1 : 1));
+});
+addEventListener('wheel', e => { const now = performance.now(); if (Math.abs(e.deltaY) < 12 || now - wheeled < 900) return; wheeled = now; go(at + Math.sign(e.deltaY)); }, { passive: true });
+let settle; addEventListener('resize', () => { clearTimeout(settle); settle = setTimeout(() => { size(); go(at, true); }, 120); });
+main.addEventListener('click', e => {
+  const what = e.target.dataset.do;
+  if (what === 'again') go(0);
+  if (what === 'save') card.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `claude-wrapped-${S.label.toLowerCase().replace(/\s+/g, '-')}.png`; a.click(); });
+});
+
+document.fonts.load(`900 40px ${FACE}`).then(() => {
+  size(); drawCard(card.getContext('2d'), D, S);
+  go((parseInt(location.hash.slice(1), 10) || 1) - 1);
+  window.ready = true;
+});
+</script>
+</body>
+</html>
